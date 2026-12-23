@@ -103,13 +103,13 @@ class App(NativeDeploymentMixin):
         self.tab_fn = ttk.Frame(self.notebook)
         self.tab_flash = ttk.Frame(self.notebook)
         self.tab_menu = ttk.Frame(self.notebook)
-        self.tab_v8 = ttk.Frame(self.notebook)
+        self.tab_v9 = ttk.Frame(self.notebook)
         self.tab_wifi = ttk.Frame(self.notebook)
         self.tab_reset = ttk.Frame(self.notebook)
         self.notebook.add(self.tab_fn, text='Fn 功能')
         self.notebook.add(self.tab_flash, text='电子快门引闪')
         self.notebook.add(self.tab_menu, text='创意外观 LUT · R15NH')
-        self.notebook.add(self.tab_v8, text='悬浮菜单 · V8')
+        self.notebook.add(self.tab_v9, text='悬浮菜单 · V9')
         self.notebook.add(self.tab_wifi, text='解锁 5GHz WiFi')
         self.notebook.add(self.tab_reset, text='强制回退')
 
@@ -118,7 +118,7 @@ class App(NativeDeploymentMixin):
         body_fn = self._scroll_body(self.tab_fn)
         body_flash = self._scroll_body(self.tab_flash)
         body_menu = self._scroll_body(self.tab_menu)
-        body_v8 = self._scroll_body(self.tab_v8)
+        body_v9 = self._scroll_body(self.tab_v9)
         body_wifi = self._scroll_body(self.tab_wifi)
         body_reset = self._scroll_body(self.tab_reset)
 
@@ -193,7 +193,7 @@ class App(NativeDeploymentMixin):
 
         self._build_flash_tab(body_flash)
         self._build_native_lut_tab(body_menu)
-        self._build_native_v8_tab(body_v8)
+        self._build_native_v9_tab(body_v9)
         self._build_wifi_tab(body_wifi)
         self._build_reset_tab(body_reset)
         self.reload_sessions()

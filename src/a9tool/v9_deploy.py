@@ -1,8 +1,15 @@
-"""Pinned V8 FileControl transactions with a live R15NH prerequisite audit.
+"""Pinned V9 FileControl transactions with a live R15NH prerequisite audit.
 
-The released camera payloads and installer remain byte-identical. This adapter
-supplies the application's authenticated handle, checks prerequisites before
-arming any write, and preserves the original installation's rollback format.
+V9 is the accepted V8 flash-page build: the V8 native-touch overlay plus a
+fourth page that reads and toggles electronic-shutter flash eligibility (Backup
+property 0x0003000B offset 0xAD). The released camera payloads and installer
+remain byte-identical. This adapter supplies the application's authenticated
+handle, checks prerequisites before arming any write, and preserves the
+original installation's rollback format.
+
+An already active v1.9.1 V8 installation is recognised from its pinned three
+files and can be upgraded. The bundled installer restores those V8 files if an
+upgrade is rolled back.
 """
 import json
 import posixpath
@@ -16,7 +23,7 @@ from pathlib import Path
 from . import file_deploy as deploy, release_assets as releases
 from . import r15_files, state_fingerprints as fingerprints
 
-ACTIONS = frozenset('v8.' + name for name in ('check', 'status', 'install', 'rollback'))
+ACTIONS = frozenset('v9.' + name for name in ('check', 'status', 'install', 'rollback'))
 TARGETS = ('/etc/a9-autoexec-v71mt.so', '/tmp/a9-v71mt.sh', '/tmp/a9-film-boot-v71mt.tar')
 PRELOAD = '/etc/ld.so.preload'
 BACKUP = '/etc/a9-preload-v71mt.bak'
@@ -27,22 +34,22 @@ VIEW_EXTENT_VARIANT_SHA = '07ffd8df517022d9e661240082170ea013023fdeb76156b5510c7
 
 
 def read_paths():
-    """Menu reads required to classify fresh, V7.1, or V8 sources."""
+    """Menu reads required to classify fresh, V7.1, V8, or V9 sources."""
     return TARGETS + (BACKUP, PRELOAD) + V71_PATHS
 
 
 def load_release(manifest=None):
-    raw = releases.asset('v8/deploy.py')
-    module = types.ModuleType('a9_released_v8')
-    module.__file__ = str(releases.ROOT / 'v8/deploy.py')
+    raw = releases.asset('v9/deploy.py')
+    module = types.ModuleType('a9_released_v9')
+    module.__file__ = str(releases.ROOT / 'v9/deploy.py')
     exec(compile(raw, module.__file__, 'exec'), module.__dict__)
-    canonical = releases.asset('v8/manifest.json')
+    canonical = releases.asset('v9/manifest.json')
     if manifest is not None and Path(manifest).read_bytes() != canonical:
-        raise ValueError('V8 manifest differs from the pinned release')
+        raise ValueError('V9 manifest differs from the pinned release')
     meta = json.loads(canonical)
     for row in meta['files']:
-        releases.asset('v8/' + row['file'])
-    payloads = module.load_package(releases.ROOT / 'v8/manifest.json')
+        releases.asset('v9/' + row['file'])
+    payloads = module.load_package(releases.ROOT / 'v9/manifest.json')
 
     # Continue the factory-read initialization already performed by prerequisite
     # auditing. Switching to the mutation guard does not initialize it twice.
@@ -62,7 +69,7 @@ def load_release(manifest=None):
         except Exception as error:
             if active is None or Path(path).name not in ('failure.json', 'protocol.json'):
                 raise
-            active.add_note('Could not persist V8 ' + Path(path).name + ': ' + str(error))
+            active.add_note('Could not persist V9 ' + Path(path).name + ': ' + str(error))
     module.save_json = save_json
     return module, payloads
 
@@ -87,30 +94,49 @@ def _canonical(token):
     return '/etc' + token[4:] if token.startswith('/tmp/') else token
 
 
+def _baseline(module):
+    """The pinned v1.9.1 V8 three-file cohort the bundled installer may upgrade."""
+    rows = getattr(module, 'V8_BASELINE', ())
+    if len(rows) != len(TARGETS):
+        raise ValueError('Pinned V9 installer lacks its complete V8 predecessor cohort')
+    return dict(zip(TARGETS, rows, strict=True))
+
+
 def classify(content):
     """Classify a complete menu snapshot; this alone never grants a write."""
     observed = dict(payload_state='unknown', payloads_present=sum(content.get(p) is not None for p in TARGETS),
                     payloads_expected=len(TARGETS), preload_state='unknown')
     try:
         if any(path not in content for path in read_paths()):
-            raise ValueError('V8 source reads are incomplete')
+            raise ValueError('V9 source reads are incomplete')
         module, payloads = load_release()
-        different = any(content[path] not in (None, raw) for path, raw in zip(TARGETS, payloads.values(), strict=True))
-        complete = all(content[path] == raw for path, raw in zip(TARGETS, payloads.values(), strict=True))
-        observed['payload_state'] = ('different' if different else 'complete' if complete else
+        current = dict(zip(TARGETS, payloads.values(), strict=True))
+        predecessor = _baseline(module)
+
+        def is_v8(path, raw):
+            size, digest = predecessor[path]
+            return isinstance(raw, (bytes, bytearray)) and len(raw) == size and releases.sha(bytes(raw)) == digest
+
+        complete = all(content[path] == raw for path, raw in current.items())
+        baseline_complete = all(content[path] is not None and is_v8(path, content[path]) for path in TARGETS)
+        unknown = [path for path in TARGETS
+                   if content.get(path) is not None
+                   and content[path] != current[path]
+                   and not is_v8(path, content[path])]
+        observed['payload_state'] = ('complete' if complete or baseline_complete else
+                                     'different' if unknown else
                                      'partial' if observed['payloads_present'] else 'absent')
         tokens = _tokens(content[PRELOAD])
         menu = [token for token in tokens if any(word in posixpath.basename(token).lower()
                                                 for word in ('a9', 'a6400'))]
-        observed['preload_state'] = ('v8' if menu == [TARGETS[0]] else 'v71' if menu == [V71_PATHS[0]]
+        observed['preload_state'] = ('v9' if menu == [TARGETS[0]] else 'v71' if menu == [V71_PATHS[0]]
                                      else 'other' if menu else 'inactive')
         if len(menu) > 1 or any(_canonical(token) not in (TARGETS[0], V71_PATHS[0]) for token in menu):
             raise ValueError('Old or unknown menu owner is active; restore its original installation first')
         if menu and menu[0] not in (TARGETS[0], V71_PATHS[0]):
             raise ValueError('Menu owner must use the exact released preload path')
-        for path, raw in zip(TARGETS, payloads.values(), strict=True):
-            if content[path] not in (None, raw):
-                raise ValueError('Existing V8 payload differs: ' + path)
+        if unknown:
+            raise ValueError('Existing V9 payload differs: ' + unknown[0])
         source = 'stock'
         if menu == [V71_PATHS[0]]:
             row = next(row for row in fingerprints.index()['menus'] if row['label'] == 'V7.1')
@@ -119,12 +145,21 @@ def classify(content):
                 raise ValueError('Active V7.1 payload set differs from the released three files')
             source = 'V7.1'
         elif menu == [TARGETS[0]]:
-            source = 'V8'
+            source = 'V9' if complete else 'V8' if baseline_complete else 'V9'
         # Validate the pinned installer's preload rules as well.
         module.merge_preload(content[PRELOAD])
-        complete = all(content[path] == raw for path, raw in zip(TARGETS, payloads.values(), strict=True))
-        state = 'current' if source == 'V8' and complete else 'legacy' if source == 'V7.1' else 'partial' if source == 'V8' else 'stock'
+        if source == 'V9' and complete:
+            state = 'current'
+        elif source == 'V8' and baseline_complete:
+            state = 'legacy'
+        elif source == 'V7.1':
+            state = 'legacy'
+        elif source == 'V9':
+            state = 'partial'
+        else:
+            state = 'stock'
         return dict(state=state, label=source, installable=True, source_label=source,
+                    upgrade_from='V8' if source == 'V8' else None,
                     reason='', activation_verified=False, **observed)
     except (ValueError, UnicodeError, KeyError, StopIteration) as error:
         return dict(state='conflict', label=None, installable=False, reason=str(error),
@@ -158,12 +193,12 @@ class PrerequisiteGuard:
             allowed = (command == 2 and size > 0 and len(data) == 4+size and name in paths
                        and raw == name.encode() + bytes(4-len(name)%4))
         if not allowed:
-            raise ValueError('V8 prerequisite packet outside read-only allowlist')
+            raise ValueError('V9 prerequisite packet outside read-only allowlist')
         return self.transport.sendSenserPacket(function, data, oData)
 
 
 def r15_prerequisite(content, tables):
-    """Accept one fully pinned menu variant for V8, retaining R15/CFG/LUT gates.
+    """Accept one fully pinned menu variant for V9, retaining R15/CFG/LUT gates.
 
     Only a local comparison copy is normalized. Real camera bytes and their
     hashes remain in prerequisite evidence; no library is rewritten. This rule
@@ -190,9 +225,9 @@ def _capture(camera):
     tables = [camera.readBackup(pid) for pid in r15_files.TABLE_IDS]
     for path, raw in content.items():
         if files.read(path) != raw:
-            raise ValueError('Source changed during V8 prerequisite audit: ' + path)
+            raise ValueError('Source changed during V9 prerequisite audit: ' + path)
     if [camera.readBackup(pid) for pid in r15_files.TABLE_IDS] != tables:
-        raise ValueError('Live LUT tables changed during V8 prerequisite audit')
+        raise ValueError('Live LUT tables changed during V9 prerequisite audit')
     r15 = r15_prerequisite(content, tables)
     return content, tables, r15, classify(content)
 
@@ -206,26 +241,26 @@ def _path(arguments, key):
 
 def execute(action, arguments, progress=None):
     if action not in ACTIONS or not isinstance(arguments, dict):
-        raise ValueError('Unsupported V8 action')
+        raise ValueError('Unsupported V9 action')
     if 'recover' in arguments and type(arguments['recover']) is not bool:
         raise ValueError('recover must be an explicit boolean')
     if arguments.get('package') is not None:
         folder = _path(arguments, 'package')
         for name in ('manifest.json', 'deploy.py', 'a9-autoexec-v71mt.so',
                      'a9-v71mt.sh', 'a9-film-boot-v71mt.tar'):
-            if (folder/name).read_bytes() != releases.asset('v8/'+name):
-                raise ValueError('V8 package differs from the pinned release: '+name)
+            if (folder/name).read_bytes() != releases.asset('v9/'+name):
+                raise ValueError('V9 package differs from the pinned release: '+name)
     module, payloads = load_release(arguments.get('manifest'))
-    if action == 'v8.check':
+    if action == 'v9.check':
         return dict(state='RELEASE_ASSETS_VERIFIED', payloads=len(payloads), installation_enabled=True,
                     prerequisite='R15 NAME HELP', hardware_verified=False, activation_verified=False)
     root = _path(arguments, 'session_root')
-    source = _path(arguments, 'source') if action == 'v8.rollback' else None
+    source = _path(arguments, 'source') if action == 'v9.rollback' else None
     if source is not None:
         module.rollback_material(source)
     from . import usbdev
     say = progress or (lambda message: None)
-    factory = module.FileGuard if action == 'v8.rollback' else PrerequisiteGuard
+    factory = module.FileGuard if action == 'v9.rollback' else PrerequisiteGuard
     handle = usbdev.connect(receipt=usbdev.load_current_receipt(), guard_factory=factory,
                             response_timeout=120, progress=say)
     dest = None
@@ -233,27 +268,27 @@ def execute(action, arguments, progress=None):
         identity = deploy.identity_key(handle.identity)
         if arguments.get('expected_identity') is not None and deploy.identity_key(arguments['expected_identity']) != identity:
             raise ValueError('Current camera differs from installation plan identity; no writes sent')
-        if action == 'v8.rollback':
+        if action == 'v9.rollback':
             module.rollback_material(source, identity)
-            dest = root / ('v8-rollback-' + uuid.uuid4().hex)
+            dest = root / ('v9-rollback-' + uuid.uuid4().hex)
             say('Session: ' + str(dest))
             module.rollback(handle.camera, identity, source, dest, recover=arguments.get('recover', False))
             return dict(json.loads((dest/'result.json').read_text(encoding='utf-8')),
                         session=str(dest), identity=identity, requires_cold_restart=True, activation_verified=False)
         content, tables, r15, menu = _capture(handle.camera)
         current = r15.get('label') == 'R15 NAME HELP' and r15.get('state') == 'current' and r15.get('state_validated') is True
-        if action == 'v8.status':
-            dest = root / ('v8-status-' + uuid.uuid4().hex)
+        if action == 'v9.status':
+            dest = root / ('v9-status-' + uuid.uuid4().hex)
             dest.mkdir(parents=True, exist_ok=False)
             result = dict(state='READ_ONLY_COMPLETE', session=str(dest), identity=identity,
                           r15nh_current=current, r15=r15, menu=menu, activation_verified=False)
             module.save_json(dest/'status.json', result)
             return result
         if not current:
-            raise ValueError('V8 requires a live verified R15 NAME HELP installation: ' + r15.get('reason', ''))
+            raise ValueError('V9 requires a live verified R15 NAME HELP installation: ' + r15.get('reason', ''))
         if not menu['installable']:
             raise ValueError(menu['reason'])
-        dest = root / ('v8-install-' + uuid.uuid4().hex)
+        dest = root / ('v9-install-' + uuid.uuid4().hex)
         say('Session: ' + str(dest))
         transport = handle.camera.dev.transport
         handle.camera.dev = module.FileGuard(transport)
@@ -262,7 +297,7 @@ def execute(action, arguments, progress=None):
         def audited_capture(files, current_identity, folder):
             before = original_capture(files, current_identity, folder)
             if any(before[path] != content[path] for path in module.PATHS):
-                raise ValueError('Menu source changed after V8 prerequisite audit')
+                raise ValueError('Menu source changed after V9 prerequisite audit')
             module.save_json(folder/'prerequisite.json', dict(identity=identity, r15=r15,
                 source_menu=menu, files={path: releases.sha(raw) if raw is not None else None for path, raw in content.items()},
                 table_sha256=[releases.sha(raw) for raw in tables], activation_verified=False))
@@ -277,7 +312,7 @@ def execute(action, arguments, progress=None):
             error.failure_session = str(dest)
             if source is not None:
                 error.session = str(source)
-            elif action == 'v8.install':
+            elif action == 'v9.install':
                 try:
                     module.rollback_material(dest, deploy.identity_key(handle.identity))
                     error.session = str(dest)

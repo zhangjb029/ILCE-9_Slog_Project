@@ -45,10 +45,10 @@ class NativeDeploymentTests(unittest.TestCase):
         self.root.update()
         self.assertFalse(self.app.r15_audit_pending)
 
-    def test_native_tabs_keep_original_four_features_and_add_v8(self):
+    def test_native_tabs_keep_original_four_features_and_add_v9(self):
         labels = [self.app.notebook.tab(tab, 'text') for tab in self.app.notebook.tabs()]
         self.assertEqual(labels, ['Fn 功能', '电子快门引闪', '创意外观 LUT · R15NH',
-                                  '悬浮菜单 · V8', '解锁 5GHz WiFi', '强制回退'])
+                                  '悬浮菜单 · V9', '解锁 5GHz WiFi', '强制回退'])
         self.assertEqual(len(self.app.all_tree.get_children()), 77)
         self.assertEqual(str(self.app.connect_btn['state']), 'normal')
 
@@ -56,13 +56,13 @@ class NativeDeploymentTests(unittest.TestCase):
         original = str(self.session_root/'original')
         self.app.native_source_vars['r15'].set(original)
         r15 = dict(state='current', label='R15 NAME HELP', state_validated=True)
-        self.app._native_deployment_done('v8.status', dict(state='READ_ONLY_COMPLETE',
-            r15nh_current=True, r15=r15, menu=dict(state='current', label='V8',
+        self.app._native_deployment_done('v9.status', dict(state='READ_ONLY_COMPLETE',
+            r15nh_current=True, r15=r15, menu=dict(state='current', label='V9',
                 payload_state='complete', payloads_present=3, payloads_expected=3,
-                preload_state='v8', installable=True)), None)
-        text = self.app.native_device_status_vars['v8'].get()
+                preload_state='v9', installable=True)), None)
+        text = self.app.native_device_status_vars['v9'].get()
         self.assertIn('R15NH：已安装', text)
-        self.assertIn('V8：已部署', text)
+        self.assertIn('V9：已部署', text)
         self.assertIn('入口已启用', text)
         self.assertEqual(self.app.native_source_vars['r15'].get(), original)
         self.assertEqual(self.app.r15_work_var.get(), '')
@@ -80,9 +80,9 @@ class NativeDeploymentTests(unittest.TestCase):
         self.assertEqual(str(self.app.native_buttons['r15.install']['state']), 'disabled')
 
     def test_failed_status_read_does_not_leave_a_previous_installed_message(self):
-        self.app.native_device_status_vars['v8'].set('V8：已部署')
-        self.app._native_deployment_done('v8.status', None, TimeoutError('read failed'))
-        text = self.app.native_device_status_vars['v8'].get()
+        self.app.native_device_status_vars['v9'].set('V9：已部署')
+        self.app._native_deployment_done('v9.status', None, TimeoutError('read failed'))
+        text = self.app.native_device_status_vars['v9'].get()
         self.assertIn('当前状态无法确认', text)
         self.assertNotIn('已部署', text)
 
@@ -158,13 +158,13 @@ class NativeDeploymentTests(unittest.TestCase):
             'session': str(self.session_root/'current-prepared'), 'rollback_available': True}, None)
         self.assertEqual(self.app.native_source_vars['r15'].get(), original)
 
-    def test_reinstalling_current_v8_preserves_the_first_install_source(self):
+    def test_reinstalling_current_v9_preserves_the_first_install_source(self):
         original = str(self.session_root/'first-install')
-        self.app._native_deployment_done('v8.install', {'session': original}, None)
-        self.app._native_deployment_done('v8.install', {
+        self.app._native_deployment_done('v9.install', {'session': original}, None)
+        self.app._native_deployment_done('v9.install', {
             'session': str(self.session_root/'already-active'),
             'deactivation_requires_original_session': True}, None)
-        self.assertEqual(self.app.native_source_vars['v8'].get(), original)
+        self.assertEqual(self.app.native_source_vars['v9'].get(), original)
         self.assertIn('本次会话不能卸载', self.app.log_box.get('1.0', 'end'))
 
     def test_reinstalling_current_r15_preserves_the_original_stock_source(self):
@@ -200,25 +200,25 @@ class NativeDeploymentTests(unittest.TestCase):
             'session': str(self.session_root/'rollback-current-preimage'), 'rollback_available': True}, None)
         self.assertEqual(self.app.native_source_vars['r15'].get(), original)
 
-    def test_v8_install_is_direct_and_backend_checks_the_prerequisite(self):
+    def test_v9_install_is_direct_and_backend_checks_the_prerequisite(self):
         from a9tool import native_deployment_ui
         with mock.patch.object(native_deployment_ui.messagebox, 'askyesno', return_value=True), \
                 mock.patch.object(native_deployment_ui, 'execute_native', return_value={'state': 'DONE'}) as execute:
-            self.app.on_native_deployment('v8.install')
+            self.app.on_native_deployment('v9.install')
             self.wait()
-        self.assertEqual(execute.call_args.args[:2], ('v8.install', {'session_root': str(self.session_root)}))
+        self.assertEqual(execute.call_args.args[:2], ('v9.install', {'session_root': str(self.session_root)}))
 
     def test_recovery_uses_its_own_original_source_and_explicit_flag(self):
         from a9tool import native_deployment_ui
         self.app.native_source_vars['r15'].set(str(self.session_root/'r15-original'))
-        self.app.native_source_vars['v8'].set(str(self.session_root/'v8-original'))
+        self.app.native_source_vars['v9'].set(str(self.session_root/'v9-original'))
         with mock.patch.object(native_deployment_ui.messagebox, 'askyesno', return_value=True), \
                 mock.patch.object(native_deployment_ui, 'execute_native', return_value={'state': 'RESTORED'}) as execute:
-            self.app.on_native_deployment('v8.recover')
+            self.app.on_native_deployment('v9.recover')
             self.wait()
-        self.assertEqual(execute.call_args.args[:2], ('v8.rollback', {
+        self.assertEqual(execute.call_args.args[:2], ('v9.rollback', {
             'session_root': str(self.session_root),
-            'source': str(self.session_root/'v8-original'), 'recover': True}))
+            'source': str(self.session_root/'v9-original'), 'recover': True}))
 
     def test_error_changes_rollback_source_only_when_complete_material_is_reported(self):
         from a9tool import native_deployment_ui
@@ -248,7 +248,7 @@ class NativeDeploymentTests(unittest.TestCase):
         self.app._set_busy(False)
         for button in (self.app.connect_btn, self.app.flash_status_btn, self.app.wifi_status_btn,
                        self.app.reset_status_btn, self.app.native_buttons['r15.backup'],
-                       self.app.native_buttons['v8.status']):
+                       self.app.native_buttons['v9.status']):
             self.assertEqual(str(button['state']), 'normal')
 
     def test_embedded_help_works_without_connecting(self):

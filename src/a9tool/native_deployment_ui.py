@@ -1,4 +1,4 @@
-"""R15NH and V8 presentation for the released native USB application."""
+"""R15NH and V9 presentation for the released native USB application."""
 import json
 from pathlib import Path
 import tkinter as tk
@@ -17,15 +17,15 @@ ROWS = {
         ('r15.rollback', '⑥ 从原始会话回退 R15NH'),
         ('r15.status', '辅助：读取机身 R15NH 状态（只读）'),
         ('r15.check', '辅助：检查内置差分补丁（离线）')),
-    'v8': (
-        ('v8.check', '① 检查内置 V8（离线）'),
-        ('v8.status', '② 读取 V8 与 R15NH 状态'),
-        ('v8.install', '③ 部署 V8（须先有 R15NH）'),
-        ('v8.rollback', '④ 从原始会话回退 V8'),
-        ('v8.recover', '恢复 V8 中断事务')),
+    'v9': (
+        ('v9.check', '① 检查内置 V9（离线）'),
+        ('v9.status', '② 读取 V9 与 R15NH 状态'),
+        ('v9.install', '③ 部署 V9（须先有 R15NH）'),
+        ('v9.rollback', '④ 从原始会话回退 V9'),
+        ('v9.recover', '恢复 V9 中断事务')),
 }
-WRITE_ACTIONS = {'r15.install', 'r15.rollback', 'v8.install', 'v8.rollback', 'v8.recover'}
-OFFLINE_ACTIONS = {'r15.check', 'r15.identify', 'r15.patch', 'v8.check'}
+WRITE_ACTIONS = {'r15.install', 'r15.rollback', 'v9.install', 'v9.rollback', 'v9.recover'}
+OFFLINE_ACTIONS = {'r15.check', 'r15.identify', 'r15.patch', 'v9.check'}
 
 
 def execute_native(action, arguments, progress):
@@ -33,9 +33,9 @@ def execute_native(action, arguments, progress):
     if action.startswith('r15.'):
         from . import r15nh_deploy
         return r15nh_deploy.execute(action, arguments, progress)
-    if action.startswith('v8.'):
-        from . import v8_deploy
-        return v8_deploy.execute(action, arguments, progress)
+    if action.startswith('v9.'):
+        from . import v9_deploy
+        return v9_deploy.execute(action, arguments, progress)
     raise ValueError('Unknown native deployment action')
 
 
@@ -54,7 +54,7 @@ class NativeDeploymentMixin:
         self.native_status_vars = {name: tk.StringVar(value='尚未执行；默认使用内置且摘要固定的发布资源。') for name in ROWS}
         self.native_device_status_vars = {
             'r15': tk.StringVar(value='R15NH：尚未读取机身状态。'),
-            'v8': tk.StringVar(value='R15NH / V8：尚未读取机身状态。')}
+            'v9': tk.StringVar(value='R15NH / V9：尚未读取机身状态。')}
         self.r15_work_var = tk.StringVar()
         self.r15_audit = {}
         self.r15_audit_source = ''
@@ -65,8 +65,8 @@ class NativeDeploymentMixin:
         self._build_native_page(parent, 'r15')
         self.r15_work_var.trace_add('write', self.audit_r15_work)
 
-    def _build_native_v8_tab(self, parent):
-        self._build_native_page(parent, 'v8')
+    def _build_native_v9_tab(self, parent):
+        self._build_native_page(parent, 'v9')
 
     def _build_native_page(self, parent, module):
         is_lut = module == 'r15'
@@ -82,8 +82,8 @@ class NativeDeploymentMixin:
             '只内置差分补丁，不分发完整镜像；通过 FF01 读写完整 nflasha15（300 MiB）。\n'
             '支持已完整识别的原厂 / R8 / R9 / R9.1 / R10 / R11 / R12，未知或混合来源拒绝；四 CFG、两 LUT 配置原样保留。'
             if is_lut else
-            '先安装 R15NH → 冷重启 → 读取状态核对 → 单独部署 V8。后端在每次部署前重新检查 R15NH。\n'
-            'V8 使用 nflasha10 的 /etc、/tmp，先写载荷并回读，最后切换 preload。\n'
+            '先安装 R15NH → 冷重启 → 读取状态核对 → 单独部署 V9。已安装 V8 的机身可直接原地升级到 V9。\n'
+            'V9 使用 nflasha10 的 /etc、/tmp，先写载荷并回读，最后切换 preload。\n'
             '回退只恢复原 preload，保留载荷；中断恢复需先读现场、核对原会话并明确确认。')
         ttk.Label(intro, text=text, wraplength=740, justify='left').pack(anchor='w', padx=10, pady=8)
         help_button = ttk.Button(intro, text='完整操作说明（内置）', command=self.show_native_help)
@@ -112,8 +112,8 @@ class NativeDeploymentMixin:
             self.native_buttons[action] = button
         restore = ttk.LabelFrame(parent, text='同机原始回滚来源（两个模块分别保存）')
         restore.pack(fill='x', padx=10, pady=8)
-        ttk.Label(restore, text=('R15NH 使用完整分区备份及配套配置会话；已安装 V8 时先回退 V8，再回退 R15NH。'
-                              if is_lut else '选择原始 V8 部署会话；状态读取会话不能代替部署备份。'),
+        ttk.Label(restore, text=('R15NH 使用完整分区备份及配套配置会话；已安装 V9 时先回退 V9，再回退 R15NH。'
+                              if is_lut else '选择原始 V9 部署会话；状态读取会话不能代替部署备份。'),
                   wraplength=740).pack(anchor='w', padx=10, pady=8)
         row = ttk.Frame(restore)
         row.pack(fill='x', padx=10, pady=(0, 10))
@@ -242,23 +242,23 @@ class NativeDeploymentMixin:
         if action in WRITE_ACTIONS:
             detail = {
                 'r15.install': '将使用已识别备份离线修补生成的候选；先核验本地候选，再读取现场比对，通过 FF01 写入完整 nflasha15（300 MiB）并完整回读。写入按钮不会现场自动生成目标。完成后冷重启。',
-                'r15.rollback': '将写回所选同机完整分区及配套配置。若已部署 V8，先回退 V8。恢复的是备份时状态。',
-                'v8.install': '必须先部署 R15NH、冷重启并核对。后端重新检查 R15NH 后才写载荷，最后切换 preload。',
-                'v8.rollback': '将恢复所选同机原始 V8 会话的 preload；保留已部署载荷，不删除载荷或恢复其他原文件。',
-                'v8.recover': '仅用于 V8 安装或回退中断后的原 preload 恢复。先读现场、核对会话；恢复原备份可能覆盖之后的 preload 修改。',
+                'r15.rollback': '将写回所选同机完整分区及配套配置。若已部署 V9，先回退 V9。恢复的是备份时状态。',
+                'v9.install': '必须先部署 R15NH、冷重启并核对。后端重新检查 R15NH 后才写载荷，最后切换 preload。已安装 V8 时将三份 V8 文件保留作回退来源。',
+                'v9.rollback': '将从所选同机原始 V9 会话回退：普通安装恢复原 preload 并保留载荷；若该会话是 V8 升级，则连同三份 V8 文件一起恢复。',
+                'v9.recover': '仅用于 V9 安装或回退中断后的原 preload 恢复。先读现场、核对会话；恢复原备份可能覆盖之后的 preload 修改。',
             }[action]
             if not messagebox.askyesno('确认机身写入', detail + '\n\n结果未知时不自动重发。确定继续？',
                                       parent=self.root, default='no'):
                 return
         if operation == 'recover':
-            request = 'v8.rollback'
+            request = 'v9.rollback'
             arguments['recover'] = True
         else:
             request = action
         if action not in OFFLINE_ACTIONS:
             self._close_main_handle()
             self.native_device_status_vars['r15'].set('R15NH：本次操作后需读取状态确认。')
-            self.native_device_status_vars['v8'].set('V8：本次操作后需读取状态确认。')
+            self.native_device_status_vars['v9'].set('V9：本次操作后需读取状态确认。')
             self.native_device_status_vars[module].set('正在读取机身或执行操作，当前状态尚未确认。')
         self._set_busy(True)
         self.native_status_vars[module].set('正在执行 ' + action)
@@ -282,9 +282,9 @@ class NativeDeploymentMixin:
         if error is not None:
             if action not in OFFLINE_ACTIONS:
                 self.native_device_status_vars[module].set(
-                    ('R15NH' if module == 'r15' else 'V8') + '：操作失败，当前状态无法确认；原因：' + str(error))
+                    ('R15NH' if module == 'r15' else 'V9') + '：操作失败，当前状态无法确认；原因：' + str(error))
             source = getattr(error, 'session', None)
-            if source and (action in ('r15.install', 'r15.rollback', 'v8.install', 'v8.rollback', 'v8.recover')
+            if source and (action in ('r15.install', 'r15.rollback', 'v9.install', 'v9.rollback', 'v9.recover')
                            or not self.native_source_vars[module].get().strip()):
                 self.native_source_vars[module].set(str(source))
                 self.log('可恢复的原始会话：' + str(source))
@@ -300,11 +300,11 @@ class NativeDeploymentMixin:
                     state='current' if result.get('r15nh_current') else 'unknown',
                     state_validated=result.get('r15nh_current') is True)
                 self.native_device_status_vars['r15'].set(deployment_status.r15_text(record))
-            elif action == 'v8.status':
-                self.native_device_status_vars['v8'].set(deployment_status.v8_text(result))
+            elif action == 'v9.status':
+                self.native_device_status_vars['v9'].set(deployment_status.v9_text(result))
                 self.native_device_status_vars['r15'].set(deployment_status.r15_text(result.get('r15')))
             elif action in WRITE_ACTIONS:
-                name = 'R15NH' if module == 'r15' else 'V8'
+                name = 'R15NH' if module == 'r15' else 'V9'
                 detail = '写入与回读通过' if action.endswith('.install') else '已恢复所选备份入口或分区'
                 self.native_device_status_vars[module].set(name + '：' + detail + '；请冷重启后重新读取确认。')
             audit = result.pop('_ui_session_audit', None)
@@ -315,7 +315,7 @@ class NativeDeploymentMixin:
                                       and result.get('rollback_available'))
             existing = self.native_source_vars[module].get().strip()
             current_r15 = (result.get('source_label') or self.r15_audit.get('source_label')) == 'R15 NAME HELP'
-            if action == 'v8.install' and result.get('deactivation_requires_original_session'):
+            if action == 'v9.install' and result.get('deactivation_requires_original_session'):
                 self.log('本次会话不能卸载，需最初安装会话；保留已有原始回滚来源。')
             elif action == 'r15.install' and existing and current_r15:
                 self.log('本次来源已是 R15NH；保留此前原始备份用于回退，不改为重装快照。')
@@ -323,7 +323,7 @@ class NativeDeploymentMixin:
                 original = result.get('source') or self.r15_work_var.get().strip() or source
                 if original:
                     self.native_source_vars[module].set(str(original))
-            elif source and (action == 'v8.install' or preserve_empty_capture):
+            elif source and (action == 'v9.install' or preserve_empty_capture):
                 self.native_source_vars[module].set(str(source))
             self.native_status_vars[module].set('结果：' + str(result.get('state', '见日志')))
             if action in ('r15.backup', 'r15.identify', 'r15.patch') and source:

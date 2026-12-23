@@ -149,7 +149,7 @@ def make_guard(transport, allow_write=False):
     class Guard(config.ConfigGuard):
         def sendSenserPacket(self, function, packet, oData=None):
             # The existing factory read primitive also reads one fixed preload
-            # file, solely to prevent an R15 rollback under an active V8 owner.
+            # file, solely to prevent an R15 rollback under an active V9 owner.
             if function==0x40 and isinstance(packet,bytes) and len(packet)>=4:
                 block,code=struct.unpack_from('<HH',packet)
                 if block==0x1001 and code==0x4008 and packet[4:]==b'\1\0\0/../etc/ld.so.preload\0':
@@ -173,7 +173,7 @@ def _read_preload(camera):
     return raw[4:]
 
 
-def check_v8_inactive(camera):
+def check_v9_inactive(camera):
     raw=_read_preload(camera)
     if raw is None:
         return
@@ -181,7 +181,7 @@ def check_v8_inactive(camera):
     _require(not any(ord(c)<32 and c not in '\r\n\t' for c in text), 'Invalid preload controls')
     tokens=[t for line in text.splitlines() for t in re.split(r'[\s:]+',line.split('#',1)[0]) if t]
     _require(not any('v71mt' in t.lower() or 'a9v8' in t.lower() for t in tokens),
-             'V8 is active; roll back V8 before changing the R15 partition')
+             'V9 is active; roll back V9 before changing the R15 partition')
 
 
 def _normalized_sha(raw, regions):
@@ -357,7 +357,7 @@ def _capture(camera, identity, folder, allow_unknown=False):
 def _write_once(camera, identity, folder, payload, config, configs, tab, tables):
     rt=runtime();partition=folder/'partition';target=_sha(payload)
     def unchanged():
-        config.unchanged(configs);tab.unchanged(tables);check_v8_inactive(camera)
+        config.unchanged(configs);tab.unchanged(tables);check_v9_inactive(camera)
     unchanged();camera.dev.before_partition_write=unchanged
     # Re-read the full live preimage immediately before mutation. Besides the
     # bounded configuration rechecks this catches an intervening partition edit.
@@ -439,7 +439,7 @@ def execute(action, arguments, progress=None):
             allow_unknown=restore is not None or action=='r15.status')
         capture_complete=True
         if action in ('r15.install','r15.rollback'):
-            check_v8_inactive(handle.camera)
+            check_v9_inactive(handle.camera)
         source_validated = not report.get('unknown', False)
         source_state = ('unknown' if not source_validated else 'current' if report['r15nh_current']
                         else 'stock' if report['label']=='stock' else 'legacy')

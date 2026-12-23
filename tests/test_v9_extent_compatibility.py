@@ -5,14 +5,14 @@ import struct
 import unittest
 from unittest import mock
 
-from a9tool import deployment_status, file_deploy, release_assets, usbdev, v8_deploy
-from tests import test_v8_deploy as fixtures
+from a9tool import deployment_status, file_deploy, release_assets, usbdev, v9_deploy
+from tests import test_v9_deploy as fixtures
 from tests.deployment_fakes import FramedCameraDriver
 
 
-class V8ExtentCompatibilityTests(unittest.TestCase):
-    setUp=fixtures.V8Tests.setUp
-    action=fixtures.V8Tests.action
+class V9ExtentCompatibilityTests(unittest.TestCase):
+    setUp=fixtures.V9Tests.setUp
+    action=fixtures.V9Tests.action
 
     def variant(self):
         path='/usr/lib/viewUnified2.so'
@@ -24,23 +24,23 @@ class V8ExtentCompatibilityTests(unittest.TestCase):
 
     def test_status_recognizes_exact_variant_and_names_it_without_writes(self):
         self.variant()
-        result=self.action('v8.status')
+        result=self.action('v9.status')
         self.assertTrue(result['r15nh_current'])
         self.assertEqual(result['r15']['view_library_match'],'known-extent-variant')
-        self.assertIn('已知段长度变体',deployment_status.v8_text(result))
+        self.assertIn('已知段长度变体',deployment_status.v9_text(result))
         self.assertEqual(self.wire.writes,[])
 
     def test_variant_install_and_rollback_preserve_real_source_evidence(self):
-        self.variant();original=self.files[v8_deploy.PRELOAD]
+        self.variant();original=self.files[v9_deploy.PRELOAD]
         result=self.action()
         self.assertTrue(result['r15nh_current'])
-        self.assertEqual(self.wire.writes[-1],v8_deploy.PRELOAD)
+        self.assertEqual(self.wire.writes[-1],v9_deploy.PRELOAD)
         evidence=json.loads((Path(result['session'])/'prerequisite.json').read_text('utf-8'))
         self.assertEqual(evidence['r15']['view_library_match'],'known-extent-variant')
         self.assertEqual(evidence['files']['/usr/lib/viewUnified2.so'],
             '07ffd8df517022d9e661240082170ea013023fdeb76156b5510c702bc19fed9e')
-        self.action('v8.rollback',source=result['session'])
-        self.assertEqual(self.files[v8_deploy.PRELOAD],original)
+        self.action('v9.rollback',source=result['session'])
+        self.assertEqual(self.files[v9_deploy.PRELOAD],original)
 
     def test_nearby_variants_and_extra_changes_stay_blocked(self):
         self.variant();path='/usr/lib/viewUnified2.so';valid=self.files[path]
@@ -73,7 +73,7 @@ class V8ExtentCompatibilityTests(unittest.TestCase):
         self.assertEqual(self.wire.writes,[])
 
     def test_canonical_menu_remains_identified(self):
-        result=self.action('v8.status')
+        result=self.action('v9.status')
         self.assertTrue(result['r15nh_current'])
         self.assertEqual(result['r15']['view_library_match'],'canonical')
 
@@ -83,9 +83,9 @@ class V8ExtentCompatibilityTests(unittest.TestCase):
         for unpadded in (False,True):
             with self.subTest(unpadded=unpadded),mock.patch.object(usbdev,'UNPADDED',unpadded):
                 driver=FramedCameraDriver(self.files,self.wire.tables,padded=not unpadded)
-                camera=sony.SonySenserCamera(v8_deploy.PrerequisiteGuard(
+                camera=sony.SonySenserCamera(v9_deploy.PrerequisiteGuard(
                     usbdev._make_senser(sony,driver,response_timeout=15)))
-                _,_,r15,_=v8_deploy._capture(camera)
+                _,_,r15,_=v9_deploy._capture(camera)
                 self.assertTrue(r15['state_validated'])
                 self.assertEqual(r15['view_library_match'],'known-extent-variant')
                 self.assertEqual(driver.wire.writes,[])

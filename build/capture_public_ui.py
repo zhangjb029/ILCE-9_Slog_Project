@@ -39,7 +39,7 @@ if __name__=='__main__':
     with patch.object(journal,'sessions_root',return_value=Path('C:/A9Tool/sessions')):
         root=tk.Tk();app=gui.App(root);root.geometry('960x780+0+0')
         root.update()
-        for i,name in enumerate(('fn','flash','r15nh','v8','wifi','reset')):
+        for i,name in enumerate(('fn','flash','r15nh','v9','wifi','reset')):
             app.notebook.select(i);root.update()
             capture(root,out/f'{i+1:02d}-{name}.png')
         root.destroy()

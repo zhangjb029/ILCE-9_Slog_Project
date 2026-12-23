@@ -111,7 +111,7 @@ class TestGui(unittest.TestCase):
         self.assertEqual(len(self.app.notebook.tabs()), 6)
         self.assertEqual(self.app.notebook.tab(1, 'text'), '电子快门引闪')
         self.assertEqual(self.app.notebook.tab(2, 'text'), '创意外观 LUT · R15NH')
-        self.assertEqual(self.app.notebook.tab(3, 'text'), '悬浮菜单 · V8')
+        self.assertEqual(self.app.notebook.tab(3, 'text'), '悬浮菜单 · V9')
         self.assertEqual(self.app.notebook.tab(4, 'text'), '解锁 5GHz WiFi')
         self.assertEqual(self.app.notebook.tab(5, 'text'), '强制回退')
 

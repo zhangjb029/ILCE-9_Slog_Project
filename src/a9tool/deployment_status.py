@@ -28,7 +28,7 @@ def r15_text(record, *, runtime_note=True):
     return text
 
 
-def v8_text(result):
+def v9_text(result):
     result = result or {}
     r15 = result.get('r15') or ({'state': 'current', 'label': 'R15 NAME HELP', 'state_validated': True}
                               if result.get('r15nh_current') is True else {})
@@ -39,27 +39,29 @@ def v8_text(result):
     preload = menu.get('preload_state')
     count = str(menu.get('payloads_present', '?')) + '/' + str(menu.get('payloads_expected', 3))
     if state == 'conflict' or payload == 'different':
-        text = 'V8：校验冲突，不能确认完整部署'
-    elif state == 'current' and menu.get('label') == 'V8':
-        text = 'V8：已部署；载荷完整（' + count + '），预加载入口已启用'
+        text = 'V9：校验冲突，不能确认完整部署'
+    elif state == 'current' and menu.get('label') == 'V9':
+        text = 'V9：已部署；载荷完整（' + count + '），预加载入口已启用'
+    elif state == 'legacy' and menu.get('label') == 'V8':
+        text = 'V9：当前为 V8（旧版）载荷（' + count + '），预加载入口已启用；可升级到 V9'
     elif state == 'legacy' and menu.get('label'):
-        text = 'V8：未部署；当前悬浮菜单为 ' + str(menu['label'])
-    elif preload == 'v8':
-        text = 'V8：部署不完整；入口已指向 V8，载荷 ' + count
+        text = 'V9：未部署；当前悬浮菜单为 ' + str(menu['label'])
+    elif preload == 'v9':
+        text = 'V9：部署不完整；入口已指向 V9，载荷 ' + count
     elif payload == 'complete':
-        text = 'V8：文件完整（' + count + '），预加载入口未启用'
+        text = 'V9：文件完整（' + count + '），预加载入口未启用'
     elif payload == 'partial':
-        text = 'V8：存在部分载荷（' + count + '），预加载入口未启用'
+        text = 'V9：存在部分载荷（' + count + '），预加载入口未启用'
     elif payload == 'absent' and preload == 'inactive':
-        text = 'V8：未部署（未发现 V8 载荷或预加载入口）'
+        text = 'V9：未部署（未发现 V9 载荷或预加载入口）'
     else:
-        text = 'V8：当前状态无法确认（读取或校验未完成）'
+        text = 'V9：当前状态无法确认（读取或校验未完成）'
     if menu.get('reason'):
         text += '；原因：' + str(menu['reason'])
     lines.append(text)
     if result.get('r15nh_current') is not True:
-        lines.append('前置条件未满足：暂不允许部署 V8，须先部署并核对 R15NH。')
+        lines.append('前置条件未满足：暂不允许部署 V9，须先部署并核对 R15NH。')
     elif menu.get('installable') is False:
-        lines.append('当前菜单来源校验未通过，暂不允许部署 V8。')
+        lines.append('当前菜单来源校验未通过，暂不允许部署 V9。')
     lines.append('以上为文件与入口状态；运行生效未验证。')
     return '\n'.join(lines)

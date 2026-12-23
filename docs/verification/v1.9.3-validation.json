@@ -1,0 +1,51 @@
+{
+  "version": "1.9.3",
+  "date": "2026-12-23",
+  "base_release": "v1.9.1",
+  "tests": {
+    "passed": 379,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 4,
+    "seconds": 30.723
+  },
+  "frozen_selfcheck": "PASS",
+  "native_tabs": 6,
+  "fn_functions": 77,
+  "pinned_assets": 38,
+  "camera_accessed": false,
+  "new_hardware_testing": false,
+  "v9_payloads": {
+    "a9-autoexec-v71mt.so": {
+      "bytes": 45428,
+      "sha256": "a98281a5886319f1cf04848fecbc21ba79cb08d2b3bdc06deb05755e7b48d926"
+    },
+    "a9-film-boot-v71mt.tar": {
+      "bytes": 225280,
+      "sha256": "7693c035411f62708adc9905616ee9ebc880d975c1982c316a49a74dcece2e32"
+    },
+    "a9-v71mt.sh": {
+      "bytes": 3612,
+      "sha256": "26bbce0804202e73c373a7bb57ad00457905b7ee8bc2cd7c26b5bebf08ba0ec1"
+    },
+    "deploy.py": {
+      "bytes": 26754,
+      "sha256": "64cfc2c084d2f94509b789de4b63663eaf452f12e6da3ecad19ffd0c8e15e5c2"
+    },
+    "manifest.json": {
+      "bytes": 2320,
+      "sha256": "142b2ab069645308e8eff9e303cbec5c1d56e9e323d2c8d77f14a5b059efd98c"
+    }
+  },
+  "v8_upgrade": "pinned v1.9.1 V8 three-file predecessor accepted by classify and restored on rollback",
+  "r15nh_partition_workflow_unchanged": true,
+  "usbdev_sha256": "107086bd70bcc752508088bffc5a224ae6bb1002b693a4b49b68c6eb327941e0",
+  "regression_cases": [
+    "V8 predecessor status is upgradeable legacy (read only)",
+    "V8 to V9 upgrade writes V9 payloads with unchanged preload",
+    "upgrade rollback restores three V8 files",
+    "fresh install and original-session rollback",
+    "R15NH prerequisite and known extent variant retained",
+    "all prior 381 baseline tests pass"
+  ]
+}

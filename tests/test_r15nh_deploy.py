@@ -38,17 +38,17 @@ class R15NHTests(unittest.TestCase):
             guard.sendSenserPacket(0xff01, packet(self.m.PARTITION, payload))
         self.assertEqual(transport.sendSenserPacket.call_count, 1)
 
-    def test_preload_active_v8_blocks_rollback_and_comments_do_not(self):
+    def test_preload_active_v9_blocks_rollback_and_comments_do_not(self):
         for text, blocked in ((b'/etc/A9V71MT/V71MT.SO\n', True),
                               (b'# /etc/A9V71MT/V71MT.SO\n/other.so\n', False),
                               (None, False)):
             camera = mock.Mock()
             with mock.patch.object(self.m, '_read_preload', return_value=text):
                 if blocked:
-                    with self.assertRaisesRegex(ValueError, 'V8'):
-                        self.m.check_v8_inactive(camera)
+                    with self.assertRaisesRegex(ValueError, 'V9'):
+                        self.m.check_v9_inactive(camera)
                 else:
-                    self.m.check_v8_inactive(camera)
+                    self.m.check_v9_inactive(camera)
 
     def test_rollback_requires_paired_identity_bound_material(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -235,7 +235,7 @@ class R15NHTests(unittest.TestCase):
              mock.patch.object(m,'_load_prepared',return_value=(b'candidate',material,dict(target_sha256=m.TARGET_SHA))), \
              mock.patch.object(m,'_capture',return_value=capture), \
              mock.patch.object(m,'runtime',return_value=rt), \
-             mock.patch.object(m,'check_v8_inactive'), \
+             mock.patch.object(m,'check_v9_inactive'), \
              mock.patch.object(m,'_write_once') as write, \
              mock.patch('a9tool.usbdev.load_current_receipt',return_value=None), \
              mock.patch('a9tool.usbdev.connect',autospec=True,return_value=handle):
@@ -297,7 +297,7 @@ class R15NHTests(unittest.TestCase):
         if mode=='timeout':camera.writeFile.side_effect=TimeoutError('write acknowledgement lost')
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp);(folder/'partition').mkdir();(folder/'partition/preimage.bin').write_bytes(original)
-            with mock.patch.object(m,'PARTITION_BYTES',64),mock.patch.object(m,'runtime',return_value=rt),mock.patch.object(m,'check_v8_inactive'):
+            with mock.patch.object(m,'PARTITION_BYTES',64),mock.patch.object(m,'runtime',return_value=rt),mock.patch.object(m,'check_v9_inactive'):
                 if mode in ('changed','timeout'):
                     with self.assertRaises((ValueError,TimeoutError)):
                         m._write_once(camera,{},folder,payload,config,{},tab,{})
@@ -324,14 +324,14 @@ class R15NHTests(unittest.TestCase):
                  mock.patch.object(m,'_capture',return_value=capture), \
                  mock.patch.object(m,'_write_once',return_value=dict(write_attempted=True)), \
                  mock.patch.object(m,'classify',return_value=dict(r15nh_current=False)), \
-                 mock.patch.object(m,'check_v8_inactive'), \
+                 mock.patch.object(m,'check_v9_inactive'), \
                  mock.patch('a9tool.usbdev.connect',return_value=handle):
                 result=m.execute('r15.rollback',dict(session_root=tmp,source=str(source)))
             self.assertEqual(configuration.restore.call_args.args[0],cfg)
             self.assertEqual(table.restore.call_args.args[0],tables)
             self.assertFalse(result['r15nh_current'])
 
-    def test_v8_active_rejects_rollback_before_partition_write(self):
+    def test_v9_active_rejects_rollback_before_partition_write(self):
         m=self.m;identity=dict(model='ILCE-9',firmware='6.00',serial_sha256='a'*64)
         handle=mock.Mock(identity=identity)
         with tempfile.TemporaryDirectory() as tmp:
@@ -340,9 +340,9 @@ class R15NHTests(unittest.TestCase):
             with mock.patch.object(m,'load_rollback',return_value=(b'original',{},{},identity)), \
                  mock.patch.object(m,'_capture',return_value=capture), \
                  mock.patch.object(m,'_write_once') as write, \
-                 mock.patch.object(m,'check_v8_inactive',side_effect=ValueError('V8 is active')), \
+                 mock.patch.object(m,'check_v9_inactive',side_effect=ValueError('V9 is active')), \
                  mock.patch('a9tool.usbdev.connect',return_value=handle):
-                with self.assertRaisesRegex(ValueError,'V8') as raised:
+                with self.assertRaisesRegex(ValueError,'V9') as raised:
                     m.execute('r15.rollback',dict(session_root=tmp,source=str(source)))
             write.assert_not_called()
             self.assertEqual(raised.exception.session,str(source.resolve()))

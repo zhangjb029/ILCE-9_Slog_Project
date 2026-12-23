@@ -25,12 +25,12 @@ class NativePackagingTests(unittest.TestCase):
 import sys
 sys.path.insert(0,'src')
 from unittest.mock import patch
-from a9tool import r15nh_deploy, v8_deploy, release_assets
+from a9tool import r15nh_deploy, v9_deploy, release_assets
 with patch('a9tool.usbdev.connect',side_effect=AssertionError('no device')):
     r15=r15nh_deploy.execute('r15.check',{})
     assert r15['installation_enabled'] and r15['contains_full_image'] is False
     assert set(r15['patch_sources'])=={'stock','R8','R9','R9.1','R10','R11','R12'}
-    assert v8_deploy.execute('v8.check',{})['installation_enabled']
+    assert v9_deploy.execute('v9.check',{})['installation_enabled']
 assert release_assets.verify()['files']>=24
 assert not (release_assets.ROOT/'r15nh/target.bin.xz').exists()
 assert not any(x.startswith('a9tool.wsl') for x in sys.modules)

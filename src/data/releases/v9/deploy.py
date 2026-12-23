@@ -31,11 +31,20 @@ MISSING=0x10000006
 SCHEMA='a9-filecontrol-session-v71mt'
 BUNDLE_NAMES=('prepare.sh','runtime-start.sh','a9-extra-menu.so','a9-extra-menu-guard.elf',
               'a9-check-persist.req','a9-install-persist.req','a9-remove-persist.req','a9-wps-boot.elf')
+# Exact v1.9.1 V8 predecessor cohort; no arbitrary same-path overwrites.
+V8_BASELINE=(
+    (45428,'a98281a5886319f1cf04848fecbc21ba79cb08d2b3bdc06deb05755e7b48d926'),
+    (3612,'cd12fe646e1fe0d209d2dfb5ba89c8f41fefd4763aa3cfb4df53359b5b3fc56e'),
+    (215040,'563d9c072ef85e0bf7020446a04eec7e8da8822f904a7c48707260f924ead8b2'))
 
 def require(value,message):
     if not value:raise ValueError(message)
 
 def sha(data):return hashlib.sha256(data).hexdigest()
+
+def is_v8_baseline(files):
+    return all(files[p] is not None and len(files[p])==size and sha(files[p])==digest
+               for p,(size,digest) in zip(TARGETS,V8_BASELINE))
 
 def save(path,data):
     with Path(path).open('xb') as output:
@@ -196,8 +205,10 @@ def install(camera,identity,payloads,session_dir):
         files=Files(camera);stage='backup';before=capture(files,identity,dest)
         target_preload=merge_preload(before[PRELOAD])
         targets=dict(zip(TARGETS,payloads.values()))
+        upgrade_v8=before[PRELOAD] is not None and before[PRELOAD]==target_preload and is_v8_baseline(before)
         for path,target in targets.items():
-            require(before[path] is None or before[path]==target,'Existing payload has different bytes; it will not be overwritten: '+path)
+            require(before[path] is None or before[path]==target or upgrade_v8,
+                    'Existing payload differs from both this package and the complete active v1.9.1 V8 baseline: '+path)
         # Preserve the original preload on the camera too, when one existed.
         # An existing backup is never overwritten; the PC snapshot is definitive.
         if before[PRELOAD] is not None and before[PRELOAD]!=target_preload and before[PRELOAD_BACKUP] is None:
@@ -205,6 +216,7 @@ def install(camera,identity,payloads,session_dir):
         targets[PRELOAD]=target_preload
         save(dest/'preload-target.bin',target_preload)
         save_json(dest/'intent.json',dict(schema=SCHEMA,identity=identity,action='install',
+            upgrade_from='v1.9.1-V8' if upgrade_v8 else None,
             preload_target=dict(file='preload-target.bin',sha256=sha(target_preload)),
             files=[dict(path=p,bytes=len(v),sha256=sha(v)) for p,v in targets.items()],
             filecontrol_atomic_rename=False,automatic_retry=False))
@@ -215,6 +227,7 @@ def install(camera,identity,payloads,session_dir):
             stage='write:'+path
             mutate(files,path,target,dest,index)
         save_json(dest/'result.json',dict(state='FILES_VERIFIED_BOOT_NOT_TESTED',
+            upgrade_from='v1.9.1-V8' if upgrade_v8 else None,
             write_attempted=bool(camera.dev.attempted),preload_changed=before[PRELOAD]!=target_preload,
             deactivation_requires_original_session=before[PRELOAD]==target_preload,
             camera_shell_used=False,owner_file_update=False))
@@ -257,12 +270,28 @@ def rollback(camera,identity,saved_session,session_dir,*,recover=False):
     try:
         files=Files(camera);current=capture(files,identity,dest)
         require(recover or current[PRELOAD] in (before[PRELOAD],after),'Current preload changed; use --recover only to restore the saved backup deliberately')
+        saved_intent=json.loads((Path(saved_session)/'intent.json').read_text(encoding='utf-8'))
+        upgrade=saved_intent.get('upgrade_from')=='v1.9.1-V8'
+        if upgrade:
+            require(is_v8_baseline(before) and after==before[PRELOAD] and merge_preload(after)==after,
+                    'Upgrade rollback is not a complete active V8 predecessor')
+            rows=saved_intent['files']
+            require([r['path'] for r in rows]==list(TARGETS)+( [PRELOAD] ),'Unexpected upgrade intent paths')
+            for p,row in zip(TARGETS,rows):
+                now=current[p]
+                require(recover or now==before[p] or now is not None and len(now)==row['bytes'] and sha(now)==row['sha256'],
+                        'Current payload differs from this upgrade; review or use --recover: '+p)
         save_json(dest/'intent.json',dict(schema=SCHEMA,identity=identity,action='deactivate',recover=recover,
-            payload_files_retained=True,automatic_retry=False))
+            payload_files_retained=not upgrade,restore_v8_predecessor=upgrade,automatic_retry=False))
+        if upgrade:
+            for index,p in enumerate(TARGETS,1):
+                stage='restore:'+p
+                require(files.read(p)==current[p],'Payload changed during rollback: '+p)
+                if current[p]!=before[p]:mutate(files,p,before[p],dest,index)
         if current[PRELOAD]!=before[PRELOAD]:
             stage='restore_preload';require(files.read(PRELOAD)==current[PRELOAD],'Preload changed during rollback')
             mutate(files,PRELOAD,before[PRELOAD],dest,0)
-        save_json(dest/'result.json',dict(state='PRELOAD_RESTORED_PAYLOADS_RETAINED',cold_boot_required=True))
+        save_json(dest/'result.json',dict(state='V8_PREDECESSOR_RESTORED' if upgrade else 'PRELOAD_RESTORED_PAYLOADS_RETAINED',cold_boot_required=True))
         return dest
     except BaseException as error:record_failure(dest,camera,stage,error);raise
     finally:save_json(dest/'protocol.json',dict(events=camera.dev.events,terminal_requests=0))
@@ -371,7 +400,7 @@ def main(argv=None):
         require(not any(n=='usb' or n.startswith('usb.') for n in sys.modules),'USB unexpectedly imported during offline check')
         print(json.dumps(dict(state='PASS_OFFLINE',runtime_files=len(runtime['files']),payloads=len(payloads),
             usb_imported=False,installation_enabled=True,hardware_verified=False,
-            hardware_status='NOT_TESTED_V71_MTF2')));return 0
+            baseline='v1.9.1/V8',hardware_status='NEW_FLASH_PAGE_NOT_TESTED')));return 0
     session=getattr(args,'session',None) or base.parent/'sessions'/(args.command+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+secrets.token_hex(4))
     if args.command=='rollback':rollback_material(args.from_session)
     if args.command in ('install','backup','rollback'):
@@ -388,8 +417,8 @@ def main(argv=None):
                 result=json.loads((session/'result.json').read_text(encoding='utf-8'))
                 deactivation_requires_original_session=result['deactivation_requires_original_session']
                 if deactivation_requires_original_session:
-                    print('V7.1-MTF2 was already active before this install. This session cannot deactivate V7.1-MTF2; '
-                          'use the original install session that first added the V7.1-MTF2 preload entry.',file=sys.stderr)
+                    print('V8 was already active. This upgrade session restores the saved V8 files; '
+                          'to deactivate the original V8 hook, use its original install session.',file=sys.stderr)
             elif args.command=='rollback':rollback(camera,identity,args.from_session,session,recover=args.recover)
             elif args.command=='backup':
                 session.mkdir(parents=True,exist_ok=False);capture(Files(camera),identity,session)
